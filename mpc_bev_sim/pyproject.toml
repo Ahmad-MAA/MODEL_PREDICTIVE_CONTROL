@@ -10,7 +10,7 @@ build-backend = "setuptools.build_meta"
 name = "mpc_bev_sim"
 version = "1.0.0"
 description = "MPC path-tracking simulator with Battery Electric Vehicle (BEV) dynamics"
-readme = "README.md"
+# The README is at the repository root, outside this package folder, so it isn't packaged.
 license = { file = "LICENSE" }
 authors = [
   { name = "Ahmad Abubakar Musa", email = "ahmad@example.com" }

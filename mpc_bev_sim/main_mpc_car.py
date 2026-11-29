@@ -14,7 +14,11 @@ import matplotlib
 import matplotlib.pyplot as plt
 import matplotlib.gridspec as gridspec
 import matplotlib.animation as animation
-import support_files_car as sfc
+
+try:
+    from . import support_files_car as sfc   # installed package: the mpc-bev-demo command
+except ImportError:
+    import support_files_car as sfc          # run as a script: python main_mpc_car.py
 
 
 def main():
