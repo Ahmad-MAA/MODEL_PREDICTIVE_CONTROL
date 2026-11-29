@@ -13,7 +13,7 @@ description = "MPC path-tracking simulator with Battery Electric Vehicle (BEV) d
 # The README is at the repository root, outside this package folder, so it isn't packaged.
 license = { file = "LICENSE" }
 authors = [
-  { name = "Ahmad Abubakar Musa", email = "ahmad@example.com" }
+  { name = "Ahmad Abubakar Musa" }
 ]
 requires-python = ">=3.8"
 dependencies = [
