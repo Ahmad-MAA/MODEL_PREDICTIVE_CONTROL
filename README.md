@@ -156,7 +156,7 @@ MODEL_PREDICTIVE_CONTROL/
     ├── main_mpc_car.py        # runs the simulation, the animation and 5 result figures
     ├── support_files_car.py   # parameters, vehicle and battery models, MPC matrices
     ├── make_charts.py         # redraws charts/ from a run of main_mpc_car.py
-    ├── init.py                # package metadata (see the note below)
+    ├── __init__.py            # package metadata; exports SupportFilesCar
     ├── requirements.txt
     ├── pyproject.toml
     └── LICENSE
@@ -166,16 +166,32 @@ MODEL_PREDICTIVE_CONTROL/
 
 ## ⚙️ How to run
 
-You need Python 3.8 or newer, with NumPy and Matplotlib.
+You need Python 3.8 or newer. NumPy and Matplotlib are installed with it.
+
+### Option 1: install it, then run the `mpc-bev-demo` command
 
 ```bash
 git clone https://github.com/Ahmad-MAA/MODEL_PREDICTIVE_CONTROL.git
+cd MODEL_PREDICTIVE_CONTROL/mpc_bev_sim
+pip install -e .
+mpc-bev-demo
+```
+
+`pip install -e .` needs pip 21.3 or newer. It installs NumPy and Matplotlib and adds the `mpc-bev-demo` command, which
+then works from any folder. You can also use the package in your own code:
+`from mpc_bev_sim import SupportFilesCar`.
+
+### Option 2: run the script directly
+
+```bash
 cd MODEL_PREDICTIVE_CONTROL/mpc_bev_sim
 pip install -r requirements.txt
 python main_mpc_car.py
 ```
 
-Run it from the `mpc_bev_sim` folder, because `main_mpc_car.py` imports `support_files_car.py` from there.
+Run it from the `mpc_bev_sim` folder, because the script finds `support_files_car.py` there.
+
+### What you'll see
 
 - It prints the final speed and state of charge.
 - It opens the animation: the car on the road, a close-up of its wheels, and steering, heading and sideways position
@@ -186,19 +202,15 @@ Run it from the `mpc_bev_sim` folder, because `main_mpc_car.py` imports `support
 **To save the animation as MP4** (needs `ffmpeg`, or `pip install imageio-ffmpeg`):
 
 ```bash
-SAVE_ANIM=1 MPLBACKEND=Agg python main_mpc_car.py                         # macOS / Linux
-$env:SAVE_ANIM="1"; $env:MPLBACKEND="Agg"; python main_mpc_car.py         # Windows PowerShell
+SAVE_ANIM=1 MPLBACKEND=Agg mpc-bev-demo                                   # macOS / Linux
+$env:SAVE_ANIM="1"; $env:MPLBACKEND="Agg"; mpc-bev-demo                   # Windows PowerShell
 ```
 
-This writes `mpc_bev_demo.mp4` into `mpc_bev_sim/`.
+This writes `mpc_bev_demo.mp4` into the folder you run it from. Use `python main_mpc_car.py` in place of
+`mpc-bev-demo` if you didn't install it.
 
 **To redraw the charts in this README:** run `python make_charts.py` from `mpc_bev_sim`. It runs `main_mpc_car.py`
 without opening any windows, redraws the charts into `charts/`, and prints the figures quoted above.
-
-> **Note:** `pip install -e .` and the `mpc-bev-demo` command don't work yet. The command stops with
-> `ModuleNotFoundError: No module named 'support_files_car'`. The package file is named `init.py` instead of
-> `__init__.py`, and `main_mpc_car.py` imports `support_files_car` as a top-level module. Use
-> `python main_mpc_car.py` as shown above.
 
 ---
 
