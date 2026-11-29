@@ -1,148 +1,216 @@
-
 # 🧠 MPC-BEV — Model Predictive Control for Path Tracking with Battery-Electric Vehicle Dynamics
 
-A complete Python simulation of **Model Predictive Control (MPC)** for autonomous path tracking, extended with a simplified **Battery Electric Vehicle (BEV)** model.  
-The simulator combines *lateral MPC steering control* with *longitudinal PI torque control* and a *battery state-of-charge (SOC)* model.
+A Python simulation of **Model Predictive Control (MPC)** for autonomous path tracking, extended with a simplified
+**Battery Electric Vehicle (BEV)** model. It combines *lateral MPC steering control* with *longitudinal PI torque
+control* and a *battery state-of-charge (SOC)* model.
 
-> ✨ Developed and maintained by **Ahmad Abubakar Musa**  
+> ✨ Developed and maintained by **Ahmad Abubakar Musa**
 > 🧩 Adapted from original work by **Mark Misin Engineering**
 
 ---
 
 ## 🚗 Overview
 
-This project demonstrates how MPC can guide a vehicle along a reference trajectory while accounting for real-world BEV dynamics.
+The simulation runs for 10 seconds in 0.02 s steps (501 steps). In that time:
 
-**Key capabilities**
-
-- ⚙️ **Lateral control (MPC)** – minimizes yaw & lateral position error  
-- 🔋 **Longitudinal control (PI)** – tracks a speed reference via wheel torque  
-- ⚡ **BEV powertrain model** – aerodynamic drag, rolling resistance, torque limit, SOC & regenerative energy  
-- 🎥 **Animation & plots** – visualize vehicle motion, control inputs, speed, battery SOC, and power profile  
+- ⚙️ **Steering (MPC):** the car starts 10 m to the side of a curved reference path. At every step, the MPC looks
+  0.4 s ahead (20 steps) and picks the steering change that best reduces the error in heading and sideways position.
+- 🔋 **Speed (PI):** a PI controller sets the wheel torque to follow a target speed: 10 m/s, then 15 m/s from 2 s,
+  then 10 m/s again from 6.5 s.
+- ⚡ **Battery:** the wheel torque and speed give the electrical power: drawn while driving, recovered (regeneration)
+  while braking. That power updates the state of charge of a 60 kWh battery.
+- 🎥 **Output:** an animation of the car, then 5 result figures.
 
 ---
 
-## 🧩 File Structure
+## 📈 Results
 
+These charts come from one run of `main_mpc_car.py` with the settings in `support_files_car.py`. They are drawn by
+`make_charts.py` (see How to run, below).
+
+### 1. Path tracking
+
+![The car's sideways position against the reference path](charts/path_tracking.png)
+
+- The car (blue) starts 10 m off the reference path (grey).
+- The MPC steers it across, overshooting a little either side, and from **4.3 s** (x = 87 m on the chart) it stays
+  **within 0.5 m** of the path.
+- Over the second half of the run, its largest error is **0.19 m**.
+
+### 2. Steering, sideways position and heading
+
+![Sideways position, steering angle and heading over time](charts/steering_and_tracking.png)
+
+- **Steering (middle panel):** while closing the 10 m gap, the MPC asks for more than the ±30° steering limit, so the
+  steering swings from one limit to the other until **4.4 s**. After that it stays inside the limits and makes
+  smaller, smooth corrections (up to about 20°) as the path curves.
+- **Sideways position (top panel):** the car crosses the reference twice while closing in, then sits on it.
+- **Heading (bottom panel):** the heading follows the reference's shape but swings wider after 5 s, for example −39°
+  against −22° at about 7.8 s. The path is laid out for a car at 20 m/s, but this car drives at 10–13 m/s. A slower car
+  has to point further across the road to keep up sideways (see Limitations).
+
+### 3. Speed
+
+![Target speed and car speed over time](charts/speed.png)
+
+- **Speeding up (2 s to 6.5 s):** the PI controller asks for full torque at once. The torque limit (400 Nm at the
+  wheels) allows only about 0.7 m/s², so the car reaches **13.0 m/s**, not 15 m/s, by the time the target drops.
+- **Slowing down (from 6.5 s):** the controller's integral term built up a lot of error while the torque was at its
+  limit. It keeps the torque only a little below zero, so the car slows gently and ends at **11.6 m/s** against a
+  10 m/s target.
+
+### 4. Battery
+
+![Battery power and energy used over time](charts/battery.png)
+
+- **Power (top panel):** at 2 s the torque jumps to its limit and the power jumps to about 14 kW. At constant torque,
+  power grows with speed, up to **18.8 kW** at 6.5 s. When the target speed drops, the torque turns negative and the
+  motor recovers up to **3.7 kW** (shaded).
+- **Energy (bottom panel):** the car draws 21.3 Wh and recovers 3.2 Wh. That's a net **18.1 Wh** of the 60 kWh pack,
+  so the state of charge ends at **99.97%**.
+
+---
+
+## 🔋 BEV & control model
+
+**Longitudinal dynamics** (aerodynamic drag and rolling resistance):
+
+```math
+m\,\dot{v}_x = \frac{T_w}{R_w} - \tfrac{1}{2}\rho\,C_d\,A\,v_x^2 - m\,g\,C_{rr}
 ```
 
-mpc_bev_sim/
-├── main_mpc_car.py          # Main script – runs MPC simulation & animation
-├── support_files_car.py     # Support module – dynamics, MPC matrices, battery model
-├── **init**.py              # Package initializer
+**Power flow.** One efficiency, η = 0.92, is used for both driving and regeneration:
+
+```math
+P_{mech} = \frac{T_w\,v_x}{R_w},\qquad
+P_{elec} = \begin{cases} P_{mech}/\eta, & P_{mech} \ge 0 \\ P_{mech}\,\eta, & P_{mech} < 0 \end{cases}
+```
+
+**Battery SOC:**
+
+```math
+SOC_{k+1} = SOC_k - \frac{P_{elec}\,T_s}{E_{batt}}
+```
+
+**Speed control (PI):** the wheel torque, limited to ±400 Nm:
+
+```math
+T_w = K_p\,e_v + K_i \int e_v\,dt,\qquad e_v = v_{ref} - v_x
+```
+
+**Lateral dynamics:** a single-track (bicycle) model with states lateral velocity, heading, yaw rate and sideways
+position. Its matrices depend on the speed. They are discretised with Euler's method every step:
+
+```math
+x = [\,\dot{y},\ \psi,\ \dot{\psi},\ Y\,]^T,\qquad x_{k+1} = (I + T_s A(v_x))\,x_k + T_s B\,\delta_k
+```
+
+**MPC:** each step, the controller minimises the error in heading and sideways position over the next 20 steps, plus
+a penalty on steering changes:
+
+```math
+J = \sum_{i=1}^{19} e_i^T Q\, e_i + e_{20}^T S\, e_{20} + \sum_{i=0}^{19} \Delta\delta_i^T R\, \Delta\delta_i,
+\qquad e = \begin{bmatrix}\psi_{ref} - \psi \\ Y_{ref} - Y\end{bmatrix}
+```
+
+The problem has no constraints, so its solution is direct: Δδ = −H⁻¹F. Only the first steering change is applied, and
+the steering is then clipped to ±30°.
+
+### Parameters (`support_files_car.py`)
+
+| Vehicle | | Battery & powertrain | | Control | |
+|---|---|---|---|---|---|
+| Mass | 1500 kg | Battery | 60 kWh | MPC horizon | 20 steps (0.4 s) |
+| Yaw inertia | 3000 kg·m² | Efficiency η | 0.92 | Q, S | identity |
+| Front / rear cornering stiffness | 19,000 / 33,000 N/rad | Wheel radius | 0.3 m | R | 1 |
+| CG to front / rear axle | 2.0 / 3.0 m | Max wheel torque | 400 Nm | Steering limit | ±30° |
+| Drag coefficient, frontal area | 0.32, 2.2 m² | Rolling resistance | 0.015 | PI gains Kp, Ki | 250, 40 |
+
+---
+
+## ⚠️ Limitations
+
+- **The MPC's prediction matrices are built at the starting speed (10 m/s).** They are rebuilt only in the last 0.4 s,
+  when the horizon shrinks. The lateral model is re-linearised at the current speed every step, but the optimiser
+  doesn't use it in between.
+- **The reference path is laid out for 20 m/s** (x = 20·t, 200 m in 10 s), but the car drives at 10–13 m/s (114 m).
+  The script places the car at the path's x for each moment, and the MPC matches heading and sideways position over
+  time. So y matches, but the heading runs larger than its reference.
+- **The optimiser doesn't know the steering limit.** The ±30° clip is applied after it, so the steering swings
+  between the limits while the car closes the starting gap.
+- **The torque is limited at the wheels with no gearbox**, which caps acceleration at about 0.7 m/s².
+- **The PI speed controller has no anti-windup**, so the car slows late after the target drops.
+- **Simple battery model:** energy only (no voltage, current, temperature or motor map), with one efficiency for
+  driving and regeneration.
+- Educational simulator: a simplified single-track model, not for real-time control.
+
+---
+
+## 🧩 File structure
+
+```
+MODEL_PREDICTIVE_CONTROL/
 ├── README.md
-├── LICENSE
-├── requirements.txt
-└── pyproject.toml
-
-````
-
----
-
-## ⚙️ Installation
-
-Clone and install locally (editable mode recommended):
-
-```bash
-git clone https://github.com/ahmad-musa/mpc-bev-sim.git
-cd mpc-bev-sim
-pip install -e .
-````
-
-> 🧰 Requirements: Python ≥ 3.8, NumPy ≥ 1.20, Matplotlib ≥ 3.3
-> (optional) For MP4 animation export, install `imageio-ffmpeg` or system `ffmpeg`.
-
----
-
-## ▶️ Running the Simulation
-
-### Option 1 — via console command
-
-(available after installation)
-
-```bash
-mpc-bev-demo
+├── charts/                    # the charts in this README
+└── mpc_bev_sim/
+    ├── main_mpc_car.py        # runs the simulation, the animation and 5 result figures
+    ├── support_files_car.py   # parameters, vehicle and battery models, MPC matrices
+    ├── make_charts.py         # redraws charts/ from a run of main_mpc_car.py
+    ├── init.py                # package metadata (see the note below)
+    ├── requirements.txt
+    ├── pyproject.toml
+    └── LICENSE
 ```
 
-### Option 2 — directly with Python
+---
+
+## ⚙️ How to run
+
+You need Python 3.8 or newer, with NumPy and Matplotlib.
 
 ```bash
+git clone https://github.com/Ahmad-MAA/MODEL_PREDICTIVE_CONTROL.git
+cd MODEL_PREDICTIVE_CONTROL/mpc_bev_sim
+pip install -r requirements.txt
 python main_mpc_car.py
 ```
 
-You’ll see:
+Run it from the `mpc_bev_sim` folder, because `main_mpc_car.py` imports `support_files_car.py` from there.
 
-* an animated car following a curved lane,
-* steering, yaw, and lateral plots,
-* BEV metrics: **speed**, **SOC**, and **power**.
+- It prints the final speed and state of charge.
+- It opens the animation: the car on the road, a close-up of its wheels, and steering, heading and sideways position
+  as they happen.
+- When you close the animation window, 5 figures open one at a time: path tracking; steering, heading and sideways
+  position; speed; state of charge; battery power.
 
-### To save animation as MP4
+**To save the animation as MP4** (needs `ffmpeg`, or `pip install imageio-ffmpeg`):
 
 ```bash
-SAVE_ANIM=1 MPLBACKEND=Agg python main_mpc_car.py
+SAVE_ANIM=1 MPLBACKEND=Agg python main_mpc_car.py                         # macOS / Linux
+$env:SAVE_ANIM="1"; $env:MPLBACKEND="Agg"; python main_mpc_car.py         # Windows PowerShell
 ```
 
-> This creates `mpc_bev_demo.mp4` in the project folder.
+This writes `mpc_bev_demo.mp4` into `mpc_bev_sim/`.
+
+**To redraw the charts in this README:** run `python make_charts.py` from `mpc_bev_sim`. It runs `main_mpc_car.py`
+without opening any windows, redraws the charts into `charts/`, and prints the figures quoted above.
+
+> **Note:** `pip install -e .` and the `mpc-bev-demo` command don't work yet. The command stops with
+> `ModuleNotFoundError: No module named 'support_files_car'`. The package file is named `init.py` instead of
+> `__init__.py`, and `main_mpc_car.py` imports `support_files_car` as a top-level module. Use
+> `python main_mpc_car.py` as shown above.
 
 ---
 
-## 🔋 BEV & Control Model
+## 🪪 License & attribution
 
-**Longitudinal Dynamics**
-[
-m\dot{v}_x = \frac{T_w}{R_w} - \frac{1}{2}\rho C_d A v_x^2 - m g C_r
-]
-
-**Battery SOC**
-[
-SOC_{k+1} = SOC_k - \frac{P_{elec},T_s}{E_{batt,max}}
-]
-
-**Power flow**
-[
-P_{elec} =
-\begin{cases}
-\dfrac{T_w v_x}{R_w \eta_{drive}}, & P_{mech} > 0 \
-T_w v_x \eta_{regen}/R_w, & P_{mech} < 0
-\end{cases}
-]
-
-**Lateral Dynamics (bicycle model, LPV in (v_x))**
-[
-\dot{x} = A(v_x)x + B(v_x)\delta
-]
-
-The matrices are discretized every step and fed to the MPC optimizer.
-
----
-
-## 📊 Output Visualizations
-
-* **Trajectory tracking** — MPC vs. reference path
-* **Steering angle** — control effort over time
-* **Yaw angle & lateral position** — closed-loop accuracy
-* **Speed tracking** — longitudinal PI control
-* **Battery SOC** — energy consumption or regeneration
-* **Electrical power** — drive/regen profile in kW
-
----
-
-## 🪪 License & Attribution
-
-This project is released under the **MIT License** (see `LICENSE`).
+This project is released under the MIT License with an added attribution clause (see
+[`mpc_bev_sim/LICENSE`](mpc_bev_sim/LICENSE)).
 
 **Adaptations & BEV extensions** — © 2025 Ahmad Abubakar Musa
 **Original control structure & concepts** — © Mark Misin Engineering
 
-If you reuse or extend this work, please retain both names in headers or citations.
-
----
-
-## 💡 Notes
-
-* Educational simulator for MPC + BEV fundamentals.
-* Simplified single-track (bicycle) model; not for real-time control use.
-* Replace constants in `support_files_car.py` to tune mass, battery, or control gains.
+If you reuse or extend this work, please keep both names in headers or citations.
 
 ---
 
@@ -151,11 +219,8 @@ If you reuse or extend this work, please retain both names in headers or citatio
 **Ahmad Abubakar Musa**
 Renewable Energy & Control Systems Engineer
 📍 Glasgow, United Kingdom
-📧 [ahmad@example.com](mailto:ahmad@example.com)
+🐙 [github.com/Ahmad-MAA](https://github.com/Ahmad-MAA)
 
 ---
 
-Enjoy exploring the synergy between **control systems**, **vehicle dynamics**, and **energy management** ⚡🚘
-
-
-
+Enjoy exploring the synergy between **control systems**, **vehicle dynamics** and **energy management** ⚡🚘
