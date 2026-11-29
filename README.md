@@ -7,6 +7,9 @@ control* and a *battery state-of-charge (SOC)* model.
 > ✨ Developed and maintained by **Ahmad Abubakar Musa**
 > 🧩 Adapted from original work by **Mark Misin Engineering**
 
+> 📘 **New to control systems?** [EXPLAINED.md](EXPLAINED.md) explains the project in plain language: the idea, every
+> term, the results, and answers to the questions people usually ask.
+
 ---
 
 ## 🚗 Overview
@@ -25,33 +28,35 @@ The simulation runs for 10 seconds in 0.02 s steps (501 steps). In that time:
 
 ## 📈 Results
 
-These charts come from one run of `main_mpc_car.py` with the settings in `support_files_car.py`. They are drawn by
-`make_charts.py` (see How to run, below).
+These are the result figures `main_mpc_car.py` itself draws, from one run with the settings in
+`support_files_car.py`. `make_charts.py` saves them as images (see How to run, below). Angles are in radians, as in
+the script: 0.52 rad is 30°.
 
 ### 1. Path tracking
 
-![The car's sideways position against the reference path](charts/path_tracking.png)
+![Vehicle Path Tracking (MPC vs Reference)](charts/path_tracking.png)
 
-- The car (blue) starts 10 m off the reference path (grey).
+- The car (red, dashed) starts 10 m off the reference path (blue).
 - The MPC steers it across, overshooting a little either side, and from **4.3 s** (x = 87 m on the chart) it stays
   **within 0.5 m** of the path.
 - Over the second half of the run, its largest error is **0.19 m**.
 
-### 2. Steering, sideways position and heading
+### 2. Steering, heading and sideways position
 
-![Sideways position, steering angle and heading over time](charts/steering_and_tracking.png)
+![Steering angle, heading and sideways position over time](charts/steering_and_tracking.png)
 
-- **Steering (middle panel):** while closing the 10 m gap, the MPC asks for more than the ±30° steering limit, so the
-  steering swings from one limit to the other until **4.4 s**. After that it stays inside the limits and makes
-  smaller, smooth corrections (up to about 20°) as the path curves.
-- **Sideways position (top panel):** the car crosses the reference twice while closing in, then sits on it.
-- **Heading (bottom panel):** the heading follows the reference's shape but swings wider after 5 s, for example −39°
-  against −22° at about 7.8 s. The path is laid out for a car at 20 m/s, but this car drives at 10–13 m/s. A slower car
-  has to point further across the road to keep up sideways (see Limitations).
+- **Steering δ (top panel):** while closing the 10 m gap, the MPC asks for more than the ±0.52 rad (±30°) steering
+  limit, so the steering swings from one limit to the other until **4.4 s**. From about 4.6 s it stays inside the
+  limits and makes smaller, smooth corrections, up to about 0.34 rad (20°), as the path curves.
+- **Heading ψ (middle panel):** the heading (red, dashed) follows the reference's shape (blue) but swings wider after
+  5 s, for example −0.68 rad against −0.38 rad (−39° against −22°) at about 7.8 s. The path is laid out for a car at
+  20 m/s, but this car drives at 10–13 m/s. A slower car has to point further across the road to keep up sideways (see
+  Limitations).
+- **Sideways position Y (bottom panel):** the car crosses the reference twice while closing in, then sits on it.
 
 ### 3. Speed
 
-![Target speed and car speed over time](charts/speed.png)
+![Longitudinal Speed Tracking](charts/speed.png)
 
 - **Speeding up (2 s to 6.5 s):** the PI controller asks for full torque at once. The torque limit (400 Nm at the
   wheels) allows only about 0.7 m/s², so the car reaches **13.0 m/s**, not 15 m/s, by the time the target drops.
@@ -61,13 +66,18 @@ These charts come from one run of `main_mpc_car.py` with the settings in `suppor
 
 ### 4. Battery
 
-![Battery power and energy used over time](charts/battery.png)
+![Battery Power Profile](charts/power.png)
 
-- **Power (top panel):** at 2 s the torque jumps to its limit and the power jumps to about 14 kW. At constant torque,
-  power grows with speed, up to **18.8 kW** at 6.5 s. When the target speed drops, the torque turns negative and the
-  motor recovers up to **3.7 kW** (shaded).
-- **Energy (bottom panel):** the car draws 21.3 Wh and recovers 3.2 Wh. That's a net **18.1 Wh** of the 60 kWh pack,
-  so the state of charge ends at **99.97%**.
+- **Power:** at 2 s the torque jumps to its limit and the power jumps to about 14 kW. At constant torque, power grows
+  with speed, up to **18.8 kW** at 6.5 s. When the target speed drops, the torque turns negative, the power goes
+  below zero, and the motor recovers up to **3.7 kW**.
+
+![Battery SOC over Time](charts/soc.png)
+
+- **State of charge** (1 = full): it falls while the car speeds up, to about 0.99965 at 6.5 s. Then it rises a little
+  as regeneration puts energy back.
+- Over the run the car draws 21.3 Wh and recovers 3.2 Wh. That's a net **18.1 Wh** of the 60 kWh pack, so the state
+  of charge ends at **99.97%**.
 
 ---
 
@@ -151,11 +161,12 @@ the steering is then clipped to ±30°.
 ```
 MODEL_PREDICTIVE_CONTROL/
 ├── README.md
-├── charts/                    # the charts in this README
+├── EXPLAINED.md               # the project in plain language
+├── charts/                    # the simulation's result figures, used in this README
 └── mpc_bev_sim/
     ├── main_mpc_car.py        # runs the simulation, the animation and 5 result figures
     ├── support_files_car.py   # parameters, vehicle and battery models, MPC matrices
-    ├── make_charts.py         # redraws charts/ from a run of main_mpc_car.py
+    ├── make_charts.py         # saves main_mpc_car.py's result figures into charts/
     ├── __init__.py            # package metadata; exports SupportFilesCar
     ├── requirements.txt
     ├── pyproject.toml
@@ -209,8 +220,9 @@ $env:SAVE_ANIM="1"; $env:MPLBACKEND="Agg"; mpc-bev-demo                   # Wind
 This writes `mpc_bev_demo.mp4` into the folder you run it from. Use `python main_mpc_car.py` in place of
 `mpc-bev-demo` if you didn't install it.
 
-**To redraw the charts in this README:** run `python make_charts.py` from `mpc_bev_sim`. It runs `main_mpc_car.py`
-without opening any windows, redraws the charts into `charts/`, and prints the figures quoted above.
+**To remake the charts in this README:** run `python make_charts.py` from `mpc_bev_sim`. It runs `main_mpc_car.py`
+without opening any windows, saves its 5 result figures into `charts/` exactly as the script draws them, and prints
+the numbers quoted above.
 
 ---
 
