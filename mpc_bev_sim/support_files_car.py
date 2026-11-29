@@ -214,7 +214,9 @@ class SupportFilesCar:
             Adc[i*A_aug.shape[0]:(i+1)*A_aug.shape[0], :] = np.linalg.matrix_power(A_aug, i+1)
 
         Hdb  = Cdb.T @ Qdb @ Cdb + Rdb
-        Fdbt = np.vstack((-Adc.T @ Qdb @ Cdb, -Tdb @ Cdb))
+        # Linear term of the cost, [x_aug; r]' * Fdbt * du: plus for the state, minus for the reference.
+        # (A minus on the state block flips the feedback: the steering saturates and the car spins.)
+        Fdbt = np.vstack((Adc.T @ Qdb @ Cdb, -Tdb @ Cdb))
 
         return Hdb, Fdbt, Cdb, Adc
 
